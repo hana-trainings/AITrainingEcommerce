@@ -16,7 +16,7 @@ from app.components.states import load_or_stop
 from app.components.xp import level_chip, xp_progress_text
 from app.config import routes
 from app.models.domain import Course, CurrentUser
-from app.services import auth, catalog, gamification
+from app.services import auth, catalog, gamification, reviews
 from app.utils.log import get_logger
 from app.utils.text import escape_markdown
 
@@ -28,6 +28,8 @@ owned_ids, cart_ids = shopper_course_ids(user)
 
 def show_cards(courses: list[Course], key_prefix: str) -> None:
     grid = st.grid(4, min_column_width=240, gap="medium")
+    # One database call for the whole grid, not one per card (US-802).
+    counts = reviews.get_course_review_counts(course["id"] for course in courses)
     for course in courses:
         with grid:
             clicked = course_card(
@@ -35,6 +37,7 @@ def show_cards(courses: list[Course], key_prefix: str) -> None:
                 owned=course["id"] in owned_ids,
                 in_cart=course["id"] in cart_ids,
                 key_prefix=key_prefix,
+                reviews=counts.get(course["id"]),
             )
         if clicked:
             add_course_to_cart(course)

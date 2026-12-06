@@ -8,11 +8,12 @@ Polish story: D-03 (U1-19). Keep the function signatures.
 
 import streamlit as st
 
+from app.components.review_bar import review_counts
 from app.components.seat_meter import seat_meter, seat_state
 from app.components.states import flash
 from app.components.xp import xp_pill
 from app.config import routes
-from app.models.domain import Course, CurrentUser
+from app.models.domain import Course, CurrentUser, ReviewCounts
 from app.services import cart, orders
 from app.utils.log import get_logger
 from app.utils.text import escape_markdown, format_price
@@ -88,6 +89,7 @@ def course_card(
     owned: bool = False,
     in_cart: bool = False,
     key_prefix: str = "card",
+    reviews: ReviewCounts | None = None,
 ) -> bool:
     """Draw one course card. Returns True on the run where "Add to cart" was clicked.
 
@@ -95,6 +97,8 @@ def course_card(
         if course_card(course):
             add_course_to_cart(course)
     key_prefix keeps button keys unique when the same course appears twice on a page.
+    reviews: Thumbs Up / Down totals (US-802). None (the default) shows no counts, so
+    pages that don't pass it look exactly as before.
     """
     title = escape_markdown(course.get("title", "Untitled course"))
     seats_available = int(course.get("seats_available") or 0)
@@ -122,6 +126,7 @@ def course_card(
             )
             xp_pill(int(course.get("xp_reward") or 0))
         st.markdown(f"#### {format_price(course.get('price'))}")
+        review_counts(reviews)  # US-802 AC1
         seat_meter(seats_available, seats_total)
         st.space("stretch")  # keeps the buttons of a row lined up at the bottom
         return _card_action(

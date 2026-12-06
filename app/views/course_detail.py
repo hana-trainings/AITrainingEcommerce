@@ -4,7 +4,7 @@ Reads the course slug from st.query_params[routes.COURSE_PARAM].
 
 Stories: US-201 details (U1-04), US-202 locked syllabus preview (U1-10),
 US-203 seat meter (U1-11), US-205 related courses / next in path (U1-12),
-US-204 add to cart (U1-15).
+US-204 add to cart (U1-15), US-801 / US-802 Thumbs Up / Down ratings (U1-22).
 """
 
 import streamlit as st
@@ -17,12 +17,13 @@ from app.components.course_card import (
     shopper_course_ids,
 )
 from app.components.path_map import path_node_map, path_nodes_for
+from app.components.review_bar import review_panel
 from app.components.seat_meter import seat_meter, seat_state
-from app.components.states import load_or_stop, not_found
+from app.components.states import flash, load_or_stop, not_found
 from app.components.xp import xp_pill
 from app.config import routes
 from app.models.domain import ADMIN_ROLES, Course
-from app.services import auth, catalog
+from app.services import auth, catalog, reviews
 from app.utils.text import escape_markdown, format_price
 
 user = auth.current_user()
@@ -84,6 +85,33 @@ def buy_box(course: Course) -> None:
                 f":material/route: Course {path['position']} of {path['course_count']} in "
                 f"{escape_markdown(path['path_name'])}"
             )
+
+
+def ratings_box(course: Course) -> None:
+    """US-801 / US-802: counts for everyone, thumb buttons only for buyers.
+
+    The database decides who may vote (migration 0035); the page only picks
+    which version of the box to draw and shows the result of the vote.
+    """
+    course_id = int(course["id"])
+    counts = reviews.get_course_review_counts([course_id]).get(course_id)
+    can_vote = reviews.has_purchased_course(course_id)  # False for guests
+    if can_vote:
+        hint = ""
+    elif user is None:
+        hint = reviews.NOT_SIGNED_IN  # "Sign in and purchase this course to rate it."
+    else:
+        hint = reviews.NOT_PURCHASED  # "Purchase this course to rate it."
+    my_vote = reviews.get_user_vote(course_id) if can_vote else None
+
+    clicked = review_panel(counts, my_vote, can_vote=can_vote, hint=hint)
+    if clicked is None:
+        return
+    result = reviews.submit_course_vote(course_id, clicked)
+    if result.ok:
+        flash(result.message)  # toast after the rerun (US-801 AC6)
+        st.rerun()  # redraw the buttons and counts with the saved vote
+    st.warning(result.message, icon=":material/warning:")
 
 
 def syllabus(course: Course) -> None:
@@ -150,6 +178,7 @@ with main_column:
     st.markdown(f"**{escape_markdown(course.get('summary', ''))}**")
 with side_column:
     buy_box(course)
+    ratings_box(course)
 
 # ---------------------------------------------------------------- below the fold
 st.subheader("About this course")
@@ -197,6 +226,7 @@ related = load_or_stop(lambda: catalog.related_courses(course["id"], limit=4), "
 if related:
     st.subheader("Related courses")
     grid = st.grid(4, min_column_width=240, gap="medium")
+    related_counts = reviews.get_course_review_counts(c["id"] for c in related)
     for related_course in related:
         with grid:
             clicked = course_card(
@@ -204,6 +234,7 @@ if related:
                 owned=related_course["id"] in owned_ids,
                 in_cart=related_course["id"] in cart_ids,
                 key_prefix="related",
+                reviews=related_counts.get(related_course["id"]),
             )
         if clicked:
             add_course_to_cart(related_course)
