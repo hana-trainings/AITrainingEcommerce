@@ -478,3 +478,76 @@ def test_learning_path_without_badge_shows_no_badge(app, fake_client):
     open_page(app, PATHS)
 
     assert "Badge:" not in " ".join(str(m.value) for m in app.markdown)
+
+
+# ---------------------------------------------------------------- Ratings (E8: US-801, US-802)
+COUNTS_101 = [{"course_id": 101, "up_count": 12, "down_count": 3}]
+
+
+def test_us802_guest_sees_counts_and_sign_in_hint_but_no_thumbs(app, fake_client):
+    fake_client.rpc_results["course_review_counts"] = COUNTS_101
+    open_page(app, DETAIL, course="python-for-data-beginners")
+
+    text = all_text(app)
+    assert "Learner ratings" in text
+    assert "12 up" in text and "3 down" in text  # US-802 AC1, AC4: words, not bare numbers
+    assert "Sign in and purchase this course to rate it." in text  # US-801 AC5
+    with pytest.raises(KeyError):
+        app.button(key="review_up")
+
+
+def test_us801_ac5_non_buyer_sees_purchase_hint_but_no_thumbs(app, fake_client):
+    sign_in_as(app, CUSTOMER_ID, "customer")
+    fake_client.rpc_results["owns_course"] = False
+    open_page(app, DETAIL, course="sql-for-analysts")
+
+    assert "Purchase this course to rate it." in all_text(app)
+    with pytest.raises(KeyError):
+        app.button(key="review_down")
+
+
+def test_us802_ac3_course_without_votes_says_no_ratings_yet(app):
+    open_page(app, DETAIL, course="sql-for-analysts")
+    assert "No ratings yet" in all_text(app)
+
+
+def test_us801_buyer_votes_up_then_sees_choice_in_words(app, fake_client):
+    sign_in_as(app, CUSTOMER_ID, "customer")
+    fake_client.rpc_results["owns_course"] = True
+    fake_client.rpc_results["course_review_counts"] = COUNTS_101
+    open_page(app, DETAIL, course="python-for-data-beginners")
+
+    assert app.button(key="review_up").label == "Thumbs Up · 12"
+    app.button(key="review_up").click().run()
+
+    assert not app.exception
+    assert fake_client.tables["course_reviews"] == [
+        {"user_id": CUSTOMER_ID, "course_id": 101, "vote": "up"}
+    ]
+    # US-801 AC4: the choice is named in words, not only by the filled button.
+    assert "You gave this course a Thumbs Up" in all_text(app)
+
+
+def test_us801_ac3_buyer_clicks_selected_thumb_to_remove_vote(app, fake_client):
+    sign_in_as(app, CUSTOMER_ID, "customer")
+    fake_client.rpc_results["owns_course"] = True
+    fake_client.tables["course_reviews"] = [
+        {"user_id": CUSTOMER_ID, "course_id": 101, "vote": "down"}
+    ]
+    open_page(app, DETAIL, course="python-for-data-beginners")
+    assert "You gave this course a Thumbs Down" in all_text(app)
+
+    app.button(key="review_down").click().run()
+
+    assert not app.exception
+    assert fake_client.tables["course_reviews"] == []
+    assert "Choose a thumb" in all_text(app)
+
+
+def test_us802_ac1_course_cards_show_counts(app, fake_client):
+    fake_client.rpc_results["course_review_counts"] = COUNTS_101
+    open_page(app, COURSES)
+
+    text = all_text(app)
+    assert "12 up" in text and "3 down" in text
+    assert "No ratings yet" in text  # the other courses have no votes

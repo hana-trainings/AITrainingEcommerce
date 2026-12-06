@@ -37,3 +37,47 @@ def test_publishable_key_is_accepted(no_secret_files, monkeypatch):
 
     loaded = settings.load_settings()
     assert loaded.supabase_publishable_key == "sb_publishable_test"
+
+
+# ---------------------------------------------------------------- SUPABASE_URL shape
+@pytest.mark.parametrize(
+    "pasted",
+    [
+        "https://example.supabase.co",
+        "https://example.supabase.co/",
+        "https://example.supabase.co/rest/v1",
+        "https://example.supabase.co/rest/v1/",  # copied from the Data API page
+        "  https://example.supabase.co/rest/v1/  ",
+    ],
+)
+def test_url_copy_paste_extras_are_removed(pasted):
+    assert settings.normalize_supabase_url(pasted) == "https://example.supabase.co"
+
+
+def test_local_supabase_on_http_is_allowed():
+    assert settings.normalize_supabase_url("http://127.0.0.1:54321/") == "http://127.0.0.1:54321"
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "https://supabase.com/dashboard/project/example",  # the dashboard page, not the API
+        "http://example.supabase.co",  # online projects always use https
+        "example.supabase.co",  # no scheme
+        "https://example.supabase.co/auth/v1",
+        "https://example.supabase.co?x=1",
+    ],
+)
+def test_url_that_is_not_a_project_address_is_refused(bad_url):
+    with pytest.raises(settings.SettingsError) as error:
+        settings.normalize_supabase_url(bad_url)
+    message = str(error.value)
+    assert "SUPABASE_URL" in message and ".supabase.co" in message
+    assert bad_url not in message  # never echo the value (NFR-SEC-12)
+
+
+def test_load_settings_cleans_the_url(no_secret_files, monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co/rest/v1/")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+
+    assert settings.load_settings().supabase_url == "https://example.supabase.co"

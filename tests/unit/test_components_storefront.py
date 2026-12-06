@@ -101,3 +101,44 @@ def test_shopper_ids_survive_service_errors(monkeypatch):
     monkeypatch.setattr(course_card.orders, "get_owned_course_ids", broken)
     monkeypatch.setattr(course_card.cart, "get_cart_course_ids", broken)
     assert course_card.shopper_course_ids(CUSTOMER) == (set(), set())
+
+
+# ---------------------------------------------------------------- ratings (E8, U1-22)
+def test_us802_review_summary_text_uses_words():
+    from app.components.review_bar import review_summary_text
+
+    assert review_summary_text({"up": 12, "down": 3}) == "12 up · 3 down"
+    assert review_summary_text({"up": 0, "down": 1}) == "0 up · 1 down"
+    assert review_summary_text({"up": 0, "down": 0}) == "No ratings yet"  # US-802 AC3
+
+
+def test_us801_ac4_selected_thumb_is_primary_and_named():
+    from streamlit.testing.v1 import AppTest
+
+    def panel_with_up_vote():
+        from app.components.review_bar import review_panel
+
+        review_panel({"up": 4, "down": 1}, "up", can_vote=True)
+
+    at = AppTest.from_function(panel_with_up_vote).run()
+
+    assert not at.exception
+    assert at.button(key="review_up").proto.type == "primary"
+    assert at.button(key="review_down").proto.type == "secondary"
+    assert at.button(key="review_down").label == "Thumbs Down · 1"
+    assert any("You gave this course a Thumbs Up" in c.value for c in at.caption)
+
+
+def test_us801_ac5_read_only_panel_has_no_buttons():
+    from streamlit.testing.v1 import AppTest
+
+    def read_only_panel():
+        from app.components.review_bar import review_panel
+
+        review_panel({"up": 2, "down": 0}, None, can_vote=False, hint="Purchase this course.")
+
+    at = AppTest.from_function(read_only_panel).run()
+
+    assert not at.exception
+    assert len(at.button) == 0
+    assert any("Purchase this course." in c.value for c in at.caption)

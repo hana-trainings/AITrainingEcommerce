@@ -208,6 +208,8 @@ Only these stories wait on another user. They are placed late in each list, so t
 | U2-17 US-605 Celebrations | U3-04 US-504 | User 3 (their 4th story) |
 | U3-16 US-606 Ethical gamification | U1-17 US-602, U2-17 US-605 | User 1, User 2 |
 | L-03 Deploy | U2-03 US-402 | User 2 (their 3rd story) |
+| U3-17 Reviews service (E8) | L-04 reviews migration | Tech Lead |
+| U1-22 Thumbs on detail and cards (E8) | U3-17 reviews service | User 3 |
 
 If your next story is still blocked, skip to the next unblocked story on **your own** list and come back to it.
 
@@ -215,6 +217,20 @@ If your next story is still blocked, skip to the next unblocked story on **your 
 
 - **Finished your list:** help another user by taking a story from the **bottom** of their list, after agreeing in stand-up. Reassign the Issue to yourself and keep its pick code.
 - **Stuck more than half a day:** say the pick code in stand-up or comment on the Issue. The Lead helps or swaps the story.
+
+### 3.7 Add-on feature: E8 Course reviews (Thumbs Up / Thumbs Down)
+
+Added after v1.0. Stories US-801 - US-803 (doc 01, E8).
+
+**Why three stories and not one.** The feature crosses all three layers, and each layer is tested and reviewed differently: SQL and security rules (Lead, CODEOWNERS), a Python service (unit tests with the fake client), and Streamlit UI (page tests and screenshots). As one story it would be a large PR touching a migration, a new service, a component and three pages, which is hard to review. Split by layer, each PR is size S/M, has one clear test, and follows the existing ownership: the Lead owns `supabase/`, User 3 owns service-level gamification and account logic, and User 1 owns the storefront pages and course card.
+
+| Pick | Story | Title | Files | Depends on | Size |
+|---|---|---|---|---|---|
+| L-04 | US-801 AC1-3, AC7; US-802 AC2; US-803 AC2 | `course_reviews` table, RLS policies, `owns_course` and `course_review_counts` functions | `supabase/migrations/0035_course_reviews.sql`, `tests/integration/test_reviews_integration.py` | - | M |
+| U3-17 | US-801, US-802 (service layer) | Reviews service and unit tests | `app/services/reviews.py`, `app/models/domain.py` (add `Vote`, `ReviewCounts`), `tests/unit/test_reviews.py` | L-04 (contract only: can be built against the fake client before L-04 is merged, but is merged after it) | S |
+| U1-22 | US-801 AC4-6, US-802 AC1, AC3-5, US-803 AC1, AC3 | Thumbs on course detail and course cards | `app/components/review_bar.py` (new), `app/components/course_card.py` (new optional `reviews` keyword), `app/views/course_detail.py`, `app/views/courses.py`, `app/views/home.py`, `tests/unit/test_components_storefront.py`, `tests/unit/test_storefront_pages.py`, `docs/testing/user-reviews-manual-test.md` | U3-17 | M |
+
+Cross-user dependencies for E8: U3-17 waits on **L-04** (Lead), U1-22 waits on **U3-17** (User 3). `course_card` gets a new **optional** keyword with a default, so existing callers (including `order_confirmation.py`, owned by User 2) keep working unchanged.
 
 ---
 
@@ -305,7 +321,7 @@ Starts when all **Must** stories are Done.
 
 | Item | Value |
 |---|---|
-| Labels | `user:1`, `user:2`, `user:3`, `user:lead`, `epic:E1` … `epic:E7`, `type:story/nfr/design/bug`, `priority:must/should/could`, `size:S/M/L`, `schema-change`, `blocked` |
+| Labels | `user:1`, `user:2`, `user:3`, `user:lead`, `epic:E1` … `epic:E8`, `type:story/nfr/design/bug`, `priority:must/should/could`, `size:S/M/L`, `schema-change`, `blocked` |
 | Issue title | `U2-03 US-402 Review and place order` |
 | Milestones | `Foundation`, `Stories`, `Release v1.0` |
 | Board columns | Backlog → Ready → In progress → In review → Done. Group or filter the board by `user:` label so each user sees their own list. |

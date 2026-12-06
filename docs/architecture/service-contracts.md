@@ -79,6 +79,10 @@ IDs: `profiles.id` / user ids are uuid strings; every other id (course, category
 | admin | `get_dashboard_metrics` | – | US-708 (U3-11) | `DashboardMetrics` | real |
 | admin | `list_users` | – | US-709 (U3-10) | `list[UserRow]` | real |
 | admin | `change_user_role` | `user_id: str, new_role: Role` | US-709 (U3-10) | `ActionResult` | real |
+| reviews | `get_course_review_counts` | `course_ids: Iterable[int]` | US-802 (U3-17) | `dict[int, ReviewCounts]` (every id present; `{"up": 0, "down": 0}` when no votes; `{}` if the database fails, so the page hides counts). Public totals, cached 60 s | real |
+| reviews | `has_purchased_course` | `course_id: int` | US-801 AC1 (U3-17) | `bool` (`False` for guests or on error). Same check as the security rule (`owns_course`) | real |
+| reviews | `get_user_vote` | `course_id: int` | US-801 AC4 (U3-17) | `Vote \| None` (`None` for guests or no vote). Never cached | real |
+| reviews | `submit_course_vote` | `course_id: int, vote: str` | US-801 (U3-17) | `ActionResult` (`data["vote"]` = the vote now saved, or `None` if the click removed it). Same vote again removes it, the other vote replaces it. Clears the counts cache. Never raises | real |
 
 ## Database calls the services rely on
 
@@ -95,13 +99,18 @@ IDs: `profiles.id` / user ids are uuid strings; every other id (course, category
 | RPC `admin_replace_path_courses(p_path_id, p_course_ids bigint[])` | `admin.save_path` | Migration 0025. Staff only, one transaction. Errors `NOT_ALLOWED`, `INVALID_REQUEST`, `DUPLICATE_COURSE`, `PATH_NOT_FOUND`, `POSITION_TAKEN`. |
 | `email_outbox` unique `order_id` | `email_outbox.save_confirmation_email` | Migration 0020. A repeat save hits 23505 and is treated as "already saved". |
 | `email_outbox` columns `email_type`, `status` | `email_outbox` service | Migration 0030. `email_type` is `order_confirmation` (needs `order_id`) or `welcome` (no `order_id`); `status` is always `draft`. |
+| `course_reviews` insert / update / delete | `reviews.submit_course_vote` | Migration 0035 (L-04). RLS: insert and update only for your own row AND a course in one of your `confirmed` orders; delete your own row. Only the `vote` column can be updated. Errors: `42501` (security rule refused: not bought) -> `reviews.NOT_PURCHASED`; `23505` (vote already exists, e.g. double click) -> the service updates instead; `23514` (vote not `up` / `down`). |
+| `course_reviews` select (own rows) | `reviews.get_user_vote` | Migration 0035 (L-04). RLS lets a user read only their own votes. Guests have no table access. |
+| RPC `owns_course(p_course_id bigint)` | `reviews.has_purchased_course`, the RLS policies | Migration 0035 (L-04). `authenticated` only. True if the CALLER has a `confirmed` order with this course. |
+| RPC `course_review_counts(p_course_ids bigint[])` | `reviews.get_course_review_counts` | Migration 0035 (L-04). Callable by `anon` and `authenticated`. Returns rows `{course_id, up_count, down_count}` for published courses only, counting only voters who still own the course. Never returns user ids. |
 | `email_outbox_one_welcome_per_user` | `email_outbox.save_welcome_email` | Migration 0030. A second welcome email hits 23505 and is treated as "already saved". RLS allows a welcome draft only for yourself, to your own email address. |
 
 ## Shared UI components (`app/components/`)
 
 | File | Function(s) |
 |---|---|
-| `course_card.py` | `course_card(course, *, owned=False, in_cart=False, key_prefix="card") -> bool` (True when "Add to cart" clicked), `level_tag(level)` |
+| `course_card.py` | `course_card(course, *, owned=False, in_cart=False, key_prefix="card", reviews=None) -> bool` (True when "Add to cart" clicked; `reviews: ReviewCounts \| None` is added by U1-22, `None` shows no counts), `level_tag(level)` |
+| `review_bar.py` (U1-22) | `review_counts(counts: ReviewCounts \| None)` (card line, nothing when `None`), `review_summary_text(counts) -> str`, `review_panel(counts, my_vote, *, can_vote, hint="", key_prefix="review") -> Vote \| None` (the thumb clicked on this run, else `None`; read-only counts + hint when `can_vote=False`) |
 | `seat_meter.py` | `seat_meter(seats_available, seats_total)`, `seat_state(seats_available, seats_total) -> "available" \| "few" \| "sold_out"` |
 | `xp.py` | `xp_pill(points)`, `xp_bar(xp_total, level_start_xp, next_level_xp)`, `level_chip(level, name)` |
 | `badge.py` | `badge_medallion(name, description, *, earned, hint="", icon=...)` |

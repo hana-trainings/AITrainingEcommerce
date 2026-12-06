@@ -7,7 +7,7 @@
 
 | Detailed document | Contents |
 |---|---|
-| [01 - Product Features & User Stories](01-product-features-user-stories.md) | Roles, 7 epics, user stories with acceptance criteria, seed data, out of scope |
+| [01 - Product Features & User Stories](01-product-features-user-stories.md) | Roles, 8 epics, user stories with acceptance criteria, seed data, out of scope |
 | [02 - UI / UX Requirements](02-ui-ux-requirements.md) | Vision analysis, gamification design, sitemap, flows, screen-by-screen requirements, designer deliverables |
 | [03 - Non-Functional Requirements](03-non-functional-requirements.md) | Sign-in, security, RLS, privacy, data integrity, performance, deployment |
 
@@ -41,6 +41,7 @@
 | 5 | Customer register / sign in | E5 | US-501 - US-505 | Supabase Auth email + password, generic errors, Learner Passport profile |
 | 6 | Owner & staff product management | E7 | US-701 - US-711 | Role-gated admin, course CRUD with image upload, publish, seat adjustment, orders view, dashboard, owner manages staff |
 | + | Gamification (from UI vision) | E6 | US-601 - US-606 | XP, 5 levels, badges, learning-path skill tree, celebrations, ethical rules |
+| + | Course reviews (Thumbs Up / Thumbs Down) | E8 | US-801 - US-803 | One vote per buyer per course (click again to change or remove), counts on cards and detail page, buyers only (checked in the database), no free text, no reviewer names |
 
 ## 4. UI/UX summary
 
@@ -79,14 +80,17 @@ To be finalized as SQL migrations in `supabase/migrations/`.
 | `xp_events` | XP history | id, user_id, action, points, created_at |
 | `badges` / `user_badges` | Badge definitions and awards | code, name, description, icon / user_id, badge_code, awarded_at |
 | `audit_log` | Admin actions | id, actor_id, action, entity, entity_id, before, after, created_at |
+| `course_reviews` | Thumbs Up / Thumbs Down votes (E8) | id, user_id, course_id (unique together: one vote per user per course), vote (`up` / `down`), created_at, updated_at |
 
 Key database function: `place_order(idempotency_key)` handles checkout, seat deduction, XP and badges in one transaction.
+
+Reviews (E8, migration 0035): security rules let a buyer (a `confirmed` order with the course) add or change their own vote and anyone signed in remove their own vote; `owns_course(course_id)` answers "did I buy this?"; `course_review_counts(course_ids)` returns only the totals, so anyone can see counts but nobody can see who voted.
 
 ## 7. Scope
 
 **In scope:** the features in section 3, seed data (4 categories, 12-16 courses, 3 paths, demo accounts), deployment guide.
 
-**Out of scope:** real payments, taxes, coupons, real emails (including auth emails), course content delivery/LMS, reviews, social login, MFA, multi-language, multi-currency.
+**Out of scope:** real payments, taxes, coupons, real emails (including auth emails), course content delivery/LMS, written (free-text) reviews or comments, social login, MFA, multi-language, multi-currency.
 
 ## 8. Open questions
 
@@ -121,3 +125,4 @@ Key database function: `place_order(idempotency_key)` handles checkout, seat ded
 | Register / sign in | US-501 - 505 | S9, S10 | NFR-AUTH-01 - 08, NFR-SEC-01 - 03, NFR-PRIV-01 - 06 |
 | Owner & staff management | US-701 - 711 | S12 - S15 | NFR-SEC-02, 05 - 10, 16, 18 |
 | Gamification | US-601 - 606 | S1, S4, S5, S8, S10 | NFR-SEC-09, NFR-PRIV-04, NFR-UX-03 |
+| Course reviews | US-801 - 803 | S1, S3, S4 | NFR-SEC-05, NFR-SEC-09, NFR-PRIV-04, NFR-PERF-03, NFR-UX-01 - 03 |

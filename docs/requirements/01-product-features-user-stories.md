@@ -16,7 +16,7 @@
 | Role | Who | Can do |
 |---|---|---|
 | **Guest** | Anyone not signed in | Browse, search, view course details, add to cart (session only) |
-| **Customer** | Registered learner | Everything a Guest can, plus persistent cart, checkout, order history, XP, badges |
+| **Customer** | Registered learner | Everything a Guest can, plus persistent cart, checkout, order history, XP, badges, and a Thumbs Up / Thumbs Down vote on courses they bought |
 | **Staff** | Employee account | Customer abilities, plus manage courses (create, edit, publish, adjust seats) and view all orders |
 | **Owner** | Business owner | Staff abilities, plus manage staff accounts (promote/demote roles) and permanently delete courses |
 
@@ -45,6 +45,7 @@ Role is stored on the user's profile (`customer`, `staff`, `owner`). New registr
 | E5 | Customer register / sign in | Must |
 | E6 | Gamification (supports the UI vision) | Should |
 | E7 | Owner & staff product management | Must |
+| E8 | Course reviews (Thumbs Up / Thumbs Down) | Should |
 
 Priority uses MoSCoW: **Must**, **Should**, **Could**, **Won't (this release)**.
 
@@ -418,6 +419,40 @@ As **staff**, I want to create and edit categories and learning paths, so that t
 
 ---
 
+## E8 - Course Reviews (Thumbs Up / Thumbs Down)
+
+A simple, safe way for learners to say whether a course was worth it. A review is **one vote**: Thumbs Up (`up`) or Thumbs Down (`down`). There is no written comment, so no user-generated text is ever shown to other users (NFR-PRIV-04). Votes are stored in the `course_reviews` table.
+
+### US-801 Vote on a course I bought · Should
+As a **customer who bought a course**, I want to give it a Thumbs Up or Thumbs Down, so that other learners know whether it was worth it.
+
+- AC1: Only a signed-in user with a `confirmed` order that contains the course can vote. This is checked by the database security rules (RLS), not only in the UI (NFR-SEC-05).
+- AC2: Each user has at most **one** vote per course (database unique rule on user + course).
+- AC3: Clicking the other thumb changes the vote (e.g. Thumbs Up becomes Thumbs Down). Clicking the thumb that is already selected removes the vote.
+- AC4: The user's current choice is shown as selected, with words as well as color (e.g. "You gave this a Thumbs Up"), never color alone.
+- AC5: Guests and non-buyers see read-only counts (no thumb buttons) with a subtle note: "Sign in and purchase this course to rate it." for a guest, "Purchase this course to rate it." for a signed-in user who doesn't own the course.
+- AC6: After voting, the counts on the page update at once and a short confirmation toast appears.
+- AC7: The security rules use `auth.uid()`: a user can never vote for someone else, for a course they don't own, or move a vote to another course, even by bypassing the UI.
+- AC8: Voting gives no XP, badge, or other reward, so votes stay honest (US-606).
+
+### US-802 See how other learners rated a course · Should
+As a **guest or customer**, I want to see how many people gave a course a Thumbs Up and a Thumbs Down, so that I can decide whether to buy it.
+
+- AC1: Course cards on Home, Courses, and "Related courses", and the course detail page (`course_detail.py`), show the Thumbs Up and Thumbs Down counts.
+- AC2: Counts come from the database. Only votes from users who still own the course (a `confirmed` order) are counted, so a cancelled order no longer counts.
+- AC3: A course with no votes shows "No ratings yet" instead of "0 / 0".
+- AC4: Counts have an accessible label for screen readers, e.g. "12 thumbs up, 3 thumbs down".
+- AC5: Counts may be cached for up to 60 seconds for visitors (NFR-PERF-03). The user who just voted always sees their own change at once.
+
+### US-803 Reviews stay safe and private · Must
+As the **business**, I want reviews to contain no personal or free-text content, so that the app stays safe for training groups that include minors.
+
+- AC1: There is no free-text comment field. A review is only `up` or `down`.
+- AC2: Only totals are shown. Who voted, and how each person voted, is never shown to other users (RLS: a user can read only their own vote).
+- AC3: No "top reviewers" list, reviewer names, avatars, or ranking of users (US-606 AC3).
+
+---
+
 ## 4. Seed data (for demos)
 
 The project should include seed data so the app looks complete on first run:
@@ -434,6 +469,6 @@ All seed content must be fictional, age-appropriate, and must not use real peopl
 - Real payments, refunds, invoices, taxes, coupons.
 - Sending real emails (including Supabase auth emails).
 - Delivering course content / video player / LMS features.
-- Product reviews and ratings.
+- Written (free-text) reviews or comments. Only Thumbs Up / Thumbs Down votes are in scope (E8).
 - Social login (Google, GitHub).
 - Multi-language and multi-currency.

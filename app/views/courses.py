@@ -17,7 +17,7 @@ import streamlit as st
 from app.components.course_card import add_course_to_cart, course_card, shopper_course_ids
 from app.components.states import load_or_stop
 from app.models.domain import COURSE_LEVELS, CourseFilters
-from app.services import auth, catalog
+from app.services import auth, catalog, reviews
 from app.utils.text import escape_markdown
 
 # ---------------------------------------------------------------- session keys
@@ -253,6 +253,8 @@ else:
 def show_cards(courses: list, key_prefix: str) -> None:
     """A responsive grid: 3 cards per row on desktop, 1 per row on a phone."""
     grid = st.grid(3, min_column_width=260, gap="medium")
+    # One database call for the whole grid, not one per card (US-802).
+    counts = reviews.get_course_review_counts(course["id"] for course in courses)
     for course in courses:
         with grid:
             clicked = course_card(
@@ -260,6 +262,7 @@ def show_cards(courses: list, key_prefix: str) -> None:
                 owned=course["id"] in owned_ids,
                 in_cart=course["id"] in cart_ids,
                 key_prefix=key_prefix,
+                reviews=counts.get(course["id"]),
             )
         if clicked:
             add_course_to_cart(course)

@@ -83,6 +83,11 @@ def all_text(at: AppTest) -> str:
     return " ".join(str(part) for part in parts)
 
 
+def place_order_calls(fake_client) -> list[tuple[str, dict]]:
+    """Only the place_order RPC calls (the app's first page, Home, also reads review counts)."""
+    return [call for call in fake_client.rpc_calls if call[0] == "place_order"]
+
+
 def add_cart_row(fake_client, course_id: int, quantity: int = 1) -> None:
     fake_client.tables["cart_items"].append(
         {"user_id": CUSTOMER_ID, "course_id": course_id, "quantity": quantity}
@@ -172,7 +177,11 @@ def test_checkout_success_saves_email_and_opens_confirmation(app, fake_client):
     app.button(key="checkout_place_order").click().run()
 
     assert not app.exception
-    assert fake_client.rpc_calls == [("place_order", {"p_idempotency_key": first_key})]
+    # Exactly ONE order with this key. Other RPCs (e.g. Home's read-only
+    # course_review_counts) are allowed; only place_order matters here.
+    assert place_order_calls(fake_client) == [
+        ("place_order", {"p_idempotency_key": first_key})
+    ]
     assert len(fake_client.tables["email_outbox"]) == 1
     assert "Order confirmed" in all_text(app)
 
@@ -359,7 +368,7 @@ def test_checkout_stale_flag_does_not_place_order(app, fake_client):
     open_page(app, "views/checkout.py")
 
     assert not app.exception
-    assert fake_client.rpc_calls == []
+    assert place_order_calls(fake_client) == []  # no order without a new click
     assert "checkout_placing" not in app.session_state
     assert app.button(key="checkout_place_order").disabled  # box not ticked
 

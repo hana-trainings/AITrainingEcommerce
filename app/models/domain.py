@@ -301,3 +301,16 @@ class UserRow(TypedDict):
     email: str  # from profiles.email
     role: Role
     created_at: str
+
+
+# ---------------------------------------------------------------- reviews (E8)
+# A review is only a vote: no free text, so no user-generated content is shown (NFR-PRIV-04).
+Vote = Literal["up", "down"]  # same values as the CHECK rule on course_reviews.vote
+VOTES: tuple[Vote, ...] = ("up", "down")
+
+
+class ReviewCounts(TypedDict):
+    """Public totals for one course (US-802). Never says who voted."""
+
+    up: int
+    down: int

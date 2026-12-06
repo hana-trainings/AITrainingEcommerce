@@ -10,6 +10,7 @@ with a message that names the missing setting, not its value (NFR-SEC-12).
 
 import os
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 import streamlit as st
 from dotenv import load_dotenv
@@ -18,6 +19,18 @@ REQUIRED_SETTINGS = ("SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY")
 
 # The secret key bypasses every security rule (RLS). It must never be used by the app.
 FORBIDDEN_KEY_PREFIX = "sb_secret_"
+
+# The Supabase dashboard ("Data API" page) shows the URL WITH this ending, but the
+# client adds it itself. Copied as-is, every request would go to /rest/v1/rest/v1/...
+API_PATH_SUFFIX = "/rest/v1"
+
+# A local Supabase (`supabase start`) runs on plain http; every online project uses https.
+LOCAL_HOSTS = ("localhost", "127.0.0.1")
+
+URL_HELP = (
+    "SUPABASE_URL must be just the project address, like https://<project-ref>.supabase.co "
+    "(Project Settings > Data API > Project URL), with nothing after .supabase.co."
+)
 
 
 class SettingsError(Exception):
@@ -38,6 +51,25 @@ def _read_value(name: str) -> str:
         if value:
             return str(value).strip()
     return os.environ.get(name, "").strip()
+
+
+def normalize_supabase_url(url: str) -> str:
+    """Return the project URL in the form the Supabase client expects.
+
+    Harmless copy-paste extras are removed: a trailing "/" and a trailing "/rest/v1".
+    Anything else that can't be a project address raises SettingsError
+    (the message explains the fix and never repeats the value, NFR-SEC-12).
+    """
+    cleaned = url.strip().rstrip("/")
+    if cleaned.endswith(API_PATH_SUFFIX):
+        cleaned = cleaned.removesuffix(API_PATH_SUFFIX).rstrip("/")
+
+    parsed = urlparse(cleaned)
+    is_local = parsed.hostname in LOCAL_HOSTS
+    scheme_ok = parsed.scheme == "https" or (is_local and parsed.scheme == "http")
+    if not scheme_ok or not parsed.hostname or parsed.path or parsed.query or parsed.fragment:
+        raise SettingsError(URL_HELP)
+    return cleaned
 
 
 def load_settings() -> Settings:
@@ -61,7 +93,7 @@ def load_settings() -> Settings:
         )
 
     return Settings(
-        supabase_url=values["SUPABASE_URL"],
+        supabase_url=normalize_supabase_url(values["SUPABASE_URL"]),
         supabase_publishable_key=values["SUPABASE_PUBLISHABLE_KEY"],
     )
 
